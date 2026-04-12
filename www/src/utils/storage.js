@@ -8,7 +8,8 @@ const CopyChatStorage = {
             tier: 'base',
             theme: 'dark',
             botStyle: 'default',
-            geminiKey: '',
+            geminiKey: 'AIzaSyAuFsmHjP9tIkiTMPEF4AD7RYf43wenvvw',
+            seenLanding: false,
             history: []
         };
         const parsed = JSON.parse(data);
@@ -82,9 +83,6 @@ const CopyChatStorage = {
 
     // Internal Intelligence Response Generation (No API Key Required)
     generateInternalAIResponse: async (chatText, tone = 'gentle', tier = 'base') => {
-        // AI Thought Simulation delay
-        await new Promise(resolve => setTimeout(resolve, 1500));
-
         const context = CopyChatStorage.analyzeContext(chatText);
         const library = {
             greeting: {
@@ -191,7 +189,8 @@ const CopyChatStorage = {
 
     generateGeminiResponse: async (chatText, botStyle, tier) => {
         const state = CopyChatStorage.getStorageData();
-        if (!state.geminiKey) throw new Error("API Key missing");
+        const key = state.geminiKey || '';
+        if (!key) throw new Error("Chiave API mancante nel profilo.");
 
         const prompt = `
             Sei un assistente AI super intelligente chiamato UnStuck.
@@ -215,18 +214,43 @@ const CopyChatStorage = {
             4. Se lo stile è Fortnite/Minecraft/ecc, usa il loro gergo specifico nel testo.
         `;
 
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${state.geminiKey}`, {
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${key}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { response_mime_type: "application/json" }
+                generationConfig: {
+                    response_mime_type: "application/json",
+                    temperature: 0.7,
+                    topP: 0.95,
+                    topK: 40,
+                    maxOutputTokens: 1024
+                }
             })
         });
 
-        if (!response.ok) throw new Error("Gemini API Error");
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(`Gemini API Error: ${errData.error?.message || response.statusText}`);
+        }
+
         const data = await response.json();
-        const result = JSON.parse(data.candidates[0].content.parts[0].text);
+
+        if (!data.candidates || !data.candidates[0]) {
+            throw new Error("Nessuna risposta ricevuta dall'IA (possibile blocco di sicurezza)");
+        }
+
+        let rawText = data.candidates[0].content.parts[0].text;
+        // Clean markdown JSON wrapping if present
+        let cleanText = rawText.replace(/```json\n?|```/g, '').trim();
+
+        let result;
+        try {
+            result = JSON.parse(cleanText);
+        } catch (e) {
+            console.error("Failed to parse Gemini JSON:", cleanText);
+            throw new Error("Errore nel formato della risposta IA");
+        }
 
         return ['gentle', 'pro', 'funny', 'cold'].map(t => {
             const labels = { gentle: 'Gentile', pro: 'Professionale', funny: 'Simpatico', cold: 'Distaccato' };
@@ -236,6 +260,25 @@ const CopyChatStorage = {
                 analysis: tier === 'premium_plus' ? result.analysis : null
             };
         });
+    },
+
+    testGeminiConnection: async (key) => {
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${key}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: "Rispondi con 'OK'" }] }]
+                })
+            });
+            if (!response.ok) {
+                const err = await response.json();
+                return { success: false, message: err.error?.message || "Errore sconosciuto" };
+            }
+            return { success: true };
+        } catch (e) {
+            return { success: false, message: e.message };
+        }
     }
 };
 

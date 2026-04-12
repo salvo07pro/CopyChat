@@ -1,6 +1,5 @@
-const app = document.getElementById('app');
 let state = CopyChatStorage.getStorageData();
-let currentView = 'main'; // 'main', 'profile', 'pricing'
+let currentView = state.seenLanding ? 'main' : 'landing'; // 'landing', 'main', 'profile', 'pricing'
 
 const LOGO_SVG = `
 <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style="border-radius: 10px;">
@@ -10,7 +9,9 @@ const LOGO_SVG = `
 </svg>`;
 
 function render() {
-    if (!state.user) {
+    if (currentView === 'landing') {
+        renderLanding();
+    } else if (!state.user) {
         renderRegistration();
     } else if (currentView === 'profile') {
         renderProfile();
@@ -191,7 +192,11 @@ function renderProfile() {
         <div style="margin-top: 24px; padding: 16px; background: rgba(255,255,255,0.03); border-radius: 16px; border: 1px solid var(--card-border);">
             <label style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-bottom: 8px; text-transform: uppercase; font-weight: 700;">Gemini API Key (Super IA)</label>
             <input type="password" id="geminiKey" class="input-box" style="width: 100%; padding: 12px; font-size: 0.8rem; margin-bottom: 10px;" placeholder="Incolla qui la tua API Key..." value="${state.geminiKey || ''}">
-            <button id="btnSaveKey" class="btn-primary" style="padding: 8px 16px; font-size: 0.75rem; width: auto;">Salva Chiave</button>
+            <div style="display:flex; gap:10px;">
+                <button id="btnSaveKey" class="btn-primary" style="padding: 8px 16px; font-size: 0.75rem; width: auto; flex: 1;">Salva</button>
+                <button id="btnTestKey" class="btn-primary" style="padding: 8px 16px; font-size: 0.75rem; width: auto; background:var(--surface); color:var(--text-main); border:1px solid var(--card-border); flex: 1;">Testa</button>
+            </div>
+            <p id="testStatus" style="font-size:0.6rem; margin-top:8px; display:none;"></p>
             <p style="font-size: 0.6rem; color: var(--text-muted); margin-top: 8px;">Ottieni una chiave gratuita su Google AI Studio per sbloccare la Super Intelligenza.</p>
         </div>
 
@@ -207,7 +212,26 @@ function renderProfile() {
         const key = document.getElementById('geminiKey').value.trim();
         state.geminiKey = key;
         CopyChatStorage.saveState(state);
-        alert("Chiave API salvata! Super Intelligenza attivata.");
+        alert("Chiave API salvata!");
+    });
+
+    document.getElementById('btnTestKey').addEventListener('click', async () => {
+        const key = document.getElementById('geminiKey').value.trim();
+        const status = document.getElementById('testStatus');
+        if (!key) return alert("Inserisci una chiave prima di testare.");
+
+        status.style.display = 'block';
+        status.innerText = "⏳ Test in corso...";
+        status.style.color = "var(--text-muted)";
+
+        const res = await CopyChatStorage.testGeminiConnection(key);
+        if (res.success) {
+            status.innerText = "✅ Connessione riuscita! L'IA è pronta.";
+            status.style.color = "#4ade80";
+        } else {
+            status.innerText = "❌ Errore: " + res.message;
+            status.style.color = "#f87171";
+        }
     });
 
     document.getElementById('themeToggle').addEventListener('click', () => {
@@ -229,6 +253,8 @@ async function handleGenerate() {
 
     btn.disabled = true;
     loading.style.display = 'block';
+    loading.style.height = '20px';
+    loading.innerHTML = '<div style="width:100%; height:100%; background:rgba(255,255,255,0.05); font-size:0.6rem; color:var(--text-muted); display:flex; align-items:center; justify-content:center;">ELABORAZIONE...</div>';
     results.innerHTML = '';
 
     try {
@@ -237,10 +263,17 @@ async function handleGenerate() {
 
         if (state.geminiKey) {
             try {
+                loading.innerHTML = '<div style="width:100%; height:100%; background:var(--primary); font-size:0.6rem; color:black; font-weight:900; display:flex; align-items:center; justify-content:center; animation: pulse 0.8s infinite;">IA LIVE</div>';
                 console.log("Using Super Intelligence (Gemini)...");
                 responses = await CopyChatStorage.generateGeminiResponse(chatText, botStyle, state.tier);
             } catch (e) {
-                console.warn("Gemini Failed, falling back to local engine:", e);
+                console.error("Gemini Critical Failure:", e);
+                // Notification for the user
+                const errorMsg = document.createElement('div');
+                errorMsg.style = "background:rgba(255,100,100,0.1); color:#ff6b6b; font-size:0.7rem; padding:10px; border-radius:10px; margin-bottom:15px; border:1px solid rgba(255,100,100,0.2);";
+                errorMsg.innerHTML = `⚠️ <b>Errore Super IA:</b> ${e.message}<br><small>Passaggio automatico al motore offline...</small>`;
+                results.appendChild(errorMsg);
+
                 responses = await CopyChatStorage.generateInternalAIResponse(chatText, 'gentle', state.tier);
             }
         } else {
@@ -289,6 +322,71 @@ async function handleGoogleLogin() {
         CopyChatStorage.saveState(state);
         render();
     }
+}
+
+function renderLanding() {
+    app.innerHTML = `
+        <div class="landing-page">
+            <div class="liquid-bg"></div>
+            <nav class="landing-nav">
+                <div class="brand-container">
+                    ${LOGO_SVG}
+                    <span style="font-weight: 800; font-size: 1.2rem; letter-spacing: -0.5px;">UnStuck</span>
+                </div>
+                <button id="btnStartNav" class="btn-glass" style="font-size: 0.75rem; padding: 8px 16px;">Accedi</button>
+            </nav>
+
+            <header class="hero-section">
+                <div class="hero-content">
+                    <span class="badge-new">NEW V17 SUPER AI</span>
+                    <h1 class="hero-title">Non restare mai più senza parole.</h1>
+                    <p class="hero-subtitle">La prima IA al mondo che trasforma i tuoi messaggi con oltre 20 personalità e un'analisi psicologica profonda. Alimentata da Google Gemini Pro.</p>
+                    <div class="cta-group">
+                        <button id="btnStartHero" class="btn-primary" style="padding: 16px 32px; font-size: 1rem; box-shadow: 0 10px 30px var(--primary-glow);">Inizia Gratuitamente</button>
+                        <button class="btn-secondary" style="background: transparent; border: 1px solid var(--card-border); padding: 16px 32px; font-size: 1rem;">Scopri le Personalità</button>
+                    </div>
+                </div>
+                <div class="hero-visual">
+                    <div class="floating-card c1"><span>Simpatico</span><p>Ehi! Il re della chat è tornato in città.</p></div>
+                    <div class="floating-card c2"><span>Pro</span><p>Procedo all'analisi del progetto come richiesto.</p></div>
+                    <div class="floating-card c3"><span>Fortnite</span><p>[Victory Royale] Ehi! #Loot</p></div>
+                </div>
+            </header>
+
+            <section class="features-grid">
+                <div class="feat-card">
+                    <div class="feat-icon">🧠</div>
+                    <h3>Super Intelligenza</h3>
+                    <p>Alimentata da Gemini Pro per risposte che sembrano davvero umane.</p>
+                </div>
+                <div class="feat-card">
+                    <div class="feat-icon">🎮</div>
+                    <h3>20+ Personalità</h3>
+                    <p>Da Fortnite a Elon Musk, scegli il tono perfetto per ogni occasione.</p>
+                </div>
+                <div class="feat-card">
+                    <div class="feat-icon">💎</div>
+                    <h3>Analisi Real-Time</h3>
+                    <p>Capisci il mood di chi ti scrive prima ancora di rispondere.</p>
+                </div>
+            </section>
+        </div>
+    `;
+
+    const startApp = () => {
+        state.seenLanding = true;
+        CopyChatStorage.saveState(state);
+        currentView = 'main';
+        render();
+    };
+
+    document.getElementById('btnStartNav').addEventListener('click', startApp);
+    document.getElementById('btnStartHero').addEventListener('click', startApp);
+}
+
+
+document.getElementById('btnStartNav').addEventListener('click', startApp);
+document.getElementById('btnStartHero').addEventListener('click', startApp);
 }
 
 applyTheme();
