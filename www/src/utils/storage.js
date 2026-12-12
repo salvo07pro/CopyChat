@@ -8,7 +8,7 @@ const CopyChatStorage = {
             tier: 'base',
             theme: 'dark',
             botStyle: 'default',
-            geminiKey: 'AIzaSyAuFsmHjP9tIkiTMPEF4AD7RYf43wenvvw',
+            geminiKey: 'INSERISCI_LA_TUA_CHIAVE',
             seenLanding: false,
             history: []
         };
